@@ -1,5 +1,11 @@
 # omgawdmadeit1 Suite
 
+> **Reply Check for people and AI agents**
+>
+> A shop approves a **$149 diagnostic visit**. Its AI drafts a **$49** quote and promises Friday at 2 pm without approval. Reply Check returns `HOLD` and flags the price, time and booking for human review. It runs offline and sends nothing.
+>
+> [Get Reply Check in The Last Call at Mercy Gap · $7 one time on Gumroad](https://josephlamartaylor.gumroad.com/l/jgdrgwx?utm_source=github&utm_medium=profile&utm_campaign=reply_check)
+
 This profile repo now combines three distinct surfaces that previously lived on conflicting pull requests:
 
 1. **Prosperity CFO** — Next.js finance OS (dashboard, transactions, budgets, reports, AI CFO chat).
