@@ -1,3 +1,4 @@
+import './load-env.js';
 import { tools } from './tools/index.js';
 import { createHttpApp } from './http/app.js';
 

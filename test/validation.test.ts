@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAgentInput, runSkillInput } from '../src/types.js';
+import { createAgentInput, jsonSchema, runSkillInput, searchSkillsInput } from '../src/types.js';
 
 describe('zod validation', () => {
   it('validates create agent', () => {
@@ -14,5 +14,14 @@ describe('zod validation', () => {
 
   it('rejects invalid run skill input', () => {
     expect(() => runSkillInput.parse({ agentId: 'bad', skillId: 'bad', input: {} })).toThrow();
+  });
+
+  it('applies search defaults', () => {
+    const parsed = searchSkillsInput.parse({});
+    expect(parsed.limit).toBe(10);
+  });
+
+  it('accepts json object schemas', () => {
+    expect(jsonSchema.parse({ input: 'string' })).toEqual({ input: 'string' });
   });
 });

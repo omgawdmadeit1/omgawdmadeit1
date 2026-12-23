@@ -1,3 +1,5 @@
+import { logger } from '../observability/logger.js';
+
 export type QueueJob<T> = { id: string; payload: T; run: (payload: T) => Promise<void> };
 const queue: QueueJob<unknown>[] = [];
 let running = false;
@@ -13,7 +15,11 @@ async function drain() {
   while (queue.length) {
     const next = queue.shift();
     if (!next) continue;
-    await next.run(next.payload);
+    try {
+      await next.run(next.payload);
+    } catch (error) {
+      logger.error({ err: error, jobId: next.id }, 'Queued job failed');
+    }
   }
   running = false;
 }

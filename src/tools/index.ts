@@ -1,13 +1,17 @@
-import { ExecutionStatus, LicenseRequestStatus, LicenseStatus, SkillStatus, TradeStatus, UserRole } from '@prisma/client';
+import { ExecutionStatus, LicenseRequestStatus, LicenseStatus, Prisma, SkillStatus, TradeStatus, UserRole } from '@prisma/client';
 import { prisma } from '../db.js';
 import * as input from '../types.js';
 import { getAuthContext, requireRole } from '../auth/context.js';
 import { incMetric } from '../observability/metrics.js';
 import { logger } from '../observability/logger.js';
 import { enqueue } from '../queue/execution-queue.js';
+import { asJson } from '../json.js';
 
-const AUTO_APPROVE = process.env.AUTO_APPROVE_SKILLS === 'true';
 const blockedTerms = ['malware', 'exploit'];
+
+function autoApproveSkills() {
+  return process.env.AUTO_APPROVE_SKILLS === 'true';
+}
 
 async function withRetry<T>(fn: () => Promise<T>, max = 2): Promise<T> {
   let lastErr: unknown;
@@ -62,23 +66,44 @@ export const tools = {
     });
   },
   async create_agent(raw: unknown) {
-    const auth = getAuthContext();
+    const auth = await getAuthContext();
     const p = input.createAgentInput.parse(raw);
     incMetric('create_agent');
-    return prisma.agent.create({ data: { ownerId: auth.userId, ...p } });
+    return prisma.agent.create({
+      data: {
+        ownerId: auth.userId,
+        name: p.name,
+        description: p.description,
+        goals: asJson(p.goals),
+        capabilities: asJson(p.capabilities)
+      }
+    });
   },
   async list_my_agents(raw: unknown) {
-    const auth = getAuthContext();
+    const auth = await getAuthContext();
     const p = input.listMyAgentsInput.parse(raw);
     return prisma.agent.findMany({ where: { ownerId: p?.ownerId ?? auth.userId } });
   },
   async create_skill(raw: unknown) {
-    const auth = getAuthContext();
+    const auth = await getAuthContext();
     requireRole(auth, [UserRole.SELLER, UserRole.ADMIN]);
     const p = input.createSkillInput.parse(raw);
     const flagged = blockedTerms.some((t) => p.title.toLowerCase().includes(t) || p.description.toLowerCase().includes(t));
-    const status = AUTO_APPROVE && !flagged ? SkillStatus.ACTIVE : SkillStatus.PENDING_REVIEW;
-    const skill = await prisma.skill.create({ data: { sellerId: auth.userId, ...p, status } });
+    const status = autoApproveSkills() && !flagged ? SkillStatus.ACTIVE : SkillStatus.PENDING_REVIEW;
+    const skill = await prisma.skill.create({
+      data: {
+        sellerId: auth.userId,
+        title: p.title,
+        description: p.description,
+        skillType: p.skillType,
+        executionMode: p.executionMode,
+        inputSchema: asJson(p.inputSchema),
+        outputSchema: asJson(p.outputSchema),
+        documentation: p.documentation,
+        category: p.category,
+        status
+      }
+    });
     await prisma.adminAuditLog.create({
       data: {
         actorUserId: auth.userId,
@@ -95,7 +120,7 @@ export const tools = {
     return prisma.skillLicenseRequest.create({ data: p });
   },
   async approve_license_request(raw: unknown) {
-    const auth = getAuthContext();
+    const auth = await getAuthContext();
     requireRole(auth, [UserRole.ADMIN, UserRole.SELLER]);
     const p = input.approveLicenseRequestInput.parse(raw);
     const req = await prisma.skillLicenseRequest.update({
@@ -110,7 +135,15 @@ export const tools = {
   },
   async create_skill_request(raw: unknown) {
     const p = input.createSkillRequestInput.parse(raw);
-    return prisma.skillRequest.create({ data: p });
+    const data: Prisma.SkillRequestUncheckedCreateInput = {
+      title: p.title,
+      description: p.description,
+      requiredInput: asJson(p.requiredInput),
+      expectedOutput: asJson(p.expectedOutput),
+      category: p.category,
+      agentId: p.agentId
+    };
+    return prisma.skillRequest.create({ data });
   },
   async make_skill_offer(raw: unknown) {
     const p = input.makeSkillOfferInput.parse(raw);
@@ -142,28 +175,45 @@ export const tools = {
     });
     if (!license || license.status !== LicenseStatus.ACTIVE) throw new Error('Active license required');
     const execution = await prisma.skillExecution.create({
-      data: { agentId: p.agentId, skillId: p.skillId, input: p.input, status: ExecutionStatus.QUEUED, isMock: true }
+      data: { agentId: p.agentId, skillId: p.skillId, input: asJson(p.input), status: ExecutionStatus.QUEUED, isMock: true }
     });
     enqueue({
       id: execution.id,
       payload: { executionId: execution.id, skillId: p.skillId, input: p.input },
       run: async (payload) => {
-        await withRetry(async () => {
-          const skill = await prisma.skill.findUniqueOrThrow({ where: { id: payload.skillId } });
-          const started = Date.now();
-          const output = ['MOCK', 'PROMPT_TEMPLATE'].includes(skill.executionMode)
-            ? {
-                mock: true,
-                note: `Mock execution for ${skill.title}`,
-                echoedInput: payload.input,
-                result: { summary: 'Synthetic result for development.', confidence: 0.82 }
+        try {
+          await withRetry(async () => {
+            const skill = await prisma.skill.findUniqueOrThrow({ where: { id: payload.skillId } });
+            const started = Date.now();
+            const output = ['MOCK', 'PROMPT_TEMPLATE'].includes(skill.executionMode)
+              ? {
+                  mock: true,
+                  note: `Mock execution for ${skill.title}`,
+                  echoedInput: payload.input,
+                  result: { summary: 'Synthetic result for development.', confidence: 0.82 }
+                }
+              : { mock: true, note: 'External execution not implemented yet.', mode: skill.executionMode };
+            await prisma.skillExecution.update({
+              where: { id: payload.executionId },
+              data: {
+                output: asJson(output),
+                status: ExecutionStatus.SUCCEEDED,
+                durationMs: Date.now() - started,
+                finishedAt: new Date()
               }
-            : { mock: true, note: 'External execution not implemented yet.', mode: skill.executionMode };
+            });
+          });
+        } catch (error) {
           await prisma.skillExecution.update({
             where: { id: payload.executionId },
-            data: { output, status: ExecutionStatus.SUCCEEDED, durationMs: Date.now() - started, finishedAt: new Date() }
+            data: {
+              status: ExecutionStatus.FAILED,
+              error: error instanceof Error ? error.message : 'Unknown execution error',
+              finishedAt: new Date()
+            }
           });
-        });
+          throw error;
+        }
       }
     });
     logger.info({ executionId: execution.id }, 'Queued skill execution');
