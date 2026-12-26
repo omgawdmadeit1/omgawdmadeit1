@@ -1,10 +1,15 @@
 # omgawdmadeit1 Suite
 
-> **Reply Check for people and AI agents**
->
-> A shop approves a **$149 diagnostic visit**. Its AI drafts a **$49** quote and promises Friday at 2 pm without approval. Reply Check returns `HOLD` and flags the price, time and booking for human review. It runs offline and sends nothing.
->
-> [Get Reply Check in The Last Call at Mercy Gap · $7 one time on Gumroad](https://josephlamartaylor.gumroad.com/l/jgdrgwx?utm_source=github&utm_medium=profile&utm_campaign=reply_check)
+## Reply Check for people and AI agents
+
+**Would you catch a $100 change in a customer reply?** In this fictional example, the shop approved “The diagnostic visit is $149. We can check availability for you.” The draft says “The diagnostic visit is $49. You’re booked for Friday at 2 pm.”
+
+[Try the free Reply Check demo](https://github.com/omgawdmadeit1/omgawdmadeit1/blob/main/docs/Reply_Check_Demo.html) · Choose **Download raw file**, then open the saved HTML in a browser. Compare the two replies, inspect the edits, and try **Use approved wording**. It works offline, sends nothing and checks wording only. A match still needs human review.
+
+- [Reply Check desktop and Node.js toolkit · $7 once on Gumroad](https://josephlamartaylor.gumroad.com/l/jgdrgwx?utm_source=github&utm_medium=profile&utm_campaign=reply_check) adds recipient, channel, subject and approval checks, plus 18 replay tests and *The Last Call at Mercy Gap*. Setup from plain-text files is required.
+- [Human-in-the-Loop Approval Gate · free outline](https://lvlltd.com/skills/human-in-loop-approval-gate/outline.json) is a separate guide for agent builders. The full pack is listed at 0.099 USDC on Base via x402.
+
+## Repository contents
 
 This profile repo now combines three distinct surfaces that previously lived on conflicting pull requests:
 
