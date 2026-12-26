@@ -1,19 +1,27 @@
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { hasStripeSecret, hasStripeWebhookSecret, hasSupabaseAdminConfig } from '@/lib/env';
 import { stripe } from '@/lib/stripe';
 import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 export async function POST(request: Request) {
+  if (!hasStripeSecret() || !hasStripeWebhookSecret() || !hasSupabaseAdminConfig()) {
+    return NextResponse.json(
+      { error: 'Stripe webhook is not configured. Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, and SUPABASE_SERVICE_ROLE_KEY.' },
+      { status: 503 }
+    );
+  }
+
   const body = await request.text();
   const signature = (await headers()).get('stripe-signature');
-  if (!signature || !process.env.STRIPE_WEBHOOK_SECRET) {
+  if (!signature) {
     return NextResponse.json({ error: 'Missing Stripe webhook signature or secret.' }, { status: 400 });
   }
 
   let event: Stripe.Event;
   try {
-    event = stripe().webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET);
+    event = stripe().webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET as string);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Invalid webhook signature.' }, { status: 400 });
   }

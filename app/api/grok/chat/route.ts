@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasGrokKey, hasStripeSecret, hasSupabaseAdminConfig, hasSupabasePublicConfig } from '@/lib/env';
 import { completeWithGrok } from '@/lib/grok';
 import { meterEventName, stripe } from '@/lib/stripe';
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase/server';
@@ -7,6 +8,16 @@ type IncomingMessage = { role: 'user' | 'assistant'; content: string };
 
 export async function POST(request: Request) {
   try {
+    if (!hasSupabasePublicConfig() || !hasSupabaseAdminConfig()) {
+      return NextResponse.json(
+        { error: 'Grok chat is not configured. Add Supabase URL, anon key, and service role key.' },
+        { status: 503 }
+      );
+    }
+    if (!hasGrokKey()) {
+      return NextResponse.json({ error: 'GROK_API_KEY is not configured.' }, { status: 503 });
+    }
+
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Sign in to use the Grok playground.' }, { status: 401 });
@@ -41,7 +52,7 @@ export async function POST(request: Request) {
 
     await admin.from('usage_logs').insert({ user_id: user.id, tokens_used: tokens, model });
 
-    if (profile?.stripe_customer_id && process.env.STRIPE_SECRET_KEY) {
+    if (profile?.stripe_customer_id && hasStripeSecret()) {
       await stripe().billing.meterEvents.create({
         event_name: meterEventName,
         payload: {
